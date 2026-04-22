@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>上海震旦职业学院 - 3D校园导航</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        }
+
+        /* 全局改为白色背景 */
+        body {
+            background: linear-gradient(135deg, #ffffff 0%, #f5f7fa 50%, #eef2f7 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            color: #333333; /* 文字改为黑色 */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .header {
+            text-align: center;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+            position: relative;
+        }
+
+        .header h1 {
+            font-size: 1.8rem;
+            color: #007bff;
+            margin-bottom: 5px;
+        }
+
+        .header p {
+            color: #666666;
+            font-size: 0.9rem;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            padding: 20px 15px;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .map-tip {
+            font-size: 0.9rem;
+            color: #888888;
+            text-align: center;
+            margin: 5px 0;
+        }
+
+        .map-3d-container {
+            perspective: 2000px;
+            width: 1000px;
+            height: 600px;
+            position: relative;
+            cursor: grab;
+            flex-shrink: 0;
+            touch-action: none;
+        }
+        
+        .map-3d-container:active {
+            cursor: grabbing;
+        }
+
+        .map-3d {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            transform: rotateX(10deg) rotateY(-5deg) translateZ(0);
+            transition: transform 0.3s ease;
+        }
+
+        .map-base {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-size: contain;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            transform: translateZ(0);
+        }
+
+        .map-image {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            border-radius: 10px;
+        }
+
+        /* 一键归位按钮 - 保留渐变胶囊样式 */
+        .reset-btn {
+            background: linear-gradient(90deg, #4a90e2 0%, #8ab6f9 50%, #f8c4e0 100%);
+            border-radius: 50px;
+            border: none;
+            padding: 12px 30px;
+            font-size: 16px;
+            font-weight: 600;
+            color: white;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.1);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            z-index: 10;
+            box-shadow: 0 4px 15px rgba(74, 144, 226, 0.3);
+            -webkit-tap-highlight-color: transparent;
+            min-width: 140px;
+        }
+        
+        .reset-btn:hover {
+            background: linear-gradient(90deg, #3a80d2 0%, #7aaef7 50%, #f6b4d8 100%);
+            box-shadow: 0 6px 20px rgba(74, 144, 226, 0.4);
+            transform: scale(1.05);
+        }
+        
+        .reset-btn:active {
+            transform: scale(0.98);
+            box-shadow: 0 2px 10px rgba(74, 144, 226, 0.2);
+        }
+
+        .marker {
+            position: absolute;
+            width: 80px;
+            transform-style: preserve-3d;
+            transition: all 0.3s ease;
+            z-index: 100;
+            transform: translateZ(10px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            user-select: none;
+            touch-action: none;
+        }
+
+        .marker:hover {
+            transform: scale(1.15) translateZ(20px);
+        }
+
+        .marker-pin {
+            width: 40px;
+            height: 40px;
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+            flex-shrink: 0;
+        }
+        .marker-pin.red { background: linear-gradient(135deg, #ff3b30 0%, #cc2e25 100%); }
+        .marker-pin.green { background: linear-gradient(135deg, #34c759 0%, #248a3d 100%); }
+        .marker-pin.yellow { background: linear-gradient(135deg, #ff9500 0%, #e6a800 100%); }
+
+        .marker-pin span {
+            transform: rotate(45deg);
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .marker-name {
+            margin-top: 8px;
+            color: #333333; /* 标记文字改为黑色 */
+            font-size: 12px;
+            font-weight: 500;
+            text-shadow: 0 1px 3px rgba(255,255,255,0.8);
+            white-space: nowrap;
+            pointer-events: none;
+        }
+
+        /* 悬浮导航栏 - 白色主题 */
+        .floating-nav {
+            position: fixed;
+            right: 20px;
+            bottom: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border-radius: 20px;
+            padding: 15px;
+            width: 260px;
+            height: auto;
+            min-width: 200px;
+            max-width: 80vw;
+            min-height: 150px;
+            max-height: 210px;
+            overflow-y: auto;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            z-index: 999;
+            cursor: move;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+        .floating-nav::-webkit-scrollbar { display: none; }
+        .floating-nav h2 {
+            color: #007bff;
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+            text-align: center;
+            user-select: none;
+        }
+        .building-item {
+            padding: 8px 10px;
+            margin: 4px 0;
+            background: rgba(0, 0, 0, 0.03);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-left: 3px solid transparent;
+            font-size: 0.9rem;
+            user-select: none;
+            color: #333;
+        }
+        .building-item:hover {
+            background: rgba(0, 123, 255, 0.1);
+            border-left-color: #007bff;
+            transform: translateX(5px);
+        }
+        .building-item .code {
+            display: inline-block;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 22px;
+            font-size: 11px;
+            margin-right: 8px;
+            font-weight: bold;
+            color: #fff;
+        }
+        .code.red { background: #ff3b30; }
+        .code.green { background: #34c759; }
+        .code.yellow { background: #ff9500; }
+
+        .floating-qrcode {
+            position: fixed;
+            left: 20px;
+            bottom: 20px;
+            width: 120px;
+            height: 120px;
+            z-index: 998;
+            cursor: move;
+            border-radius: 10px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            overflow: hidden;
+            touch-action: none;
+        }
+        .floating-qrcode img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* 弹窗 - 白色主题 */
+        .info-popup {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(20px);
+            border-radius: 15px;
+            padding: 25px 20px;
+            max-width: 400px;
+            width: 90%;
+            z-index: 1000;
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease;
+        }
+        .info-popup.active { transform: translate(-50%, -50%) scale(1); }
+        .info-popup h3 { color: #007bff; margin-bottom: 10px; font-size: 1.3rem; }
+        .info-popup p { color: #555; line-height: 1.6; font-size: 0.95rem; }
+        .close-btn {
+            position: absolute;
+            top: 15px;
+            right: 20px;
+            background: none;
+            border: none;
+            color: #666;
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: color 0.3s;
+        }
+        .close-btn:hover { color: #000; }
+        .overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 999;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+        .overlay.active { opacity: 1; visibility: visible; }
+
+        /* 响应式适配 */
+        @media (max-width: 1200px) {
+            .map-3d-container { width: 100%; max-width: 800px; height: 450px; }
+            .floating-nav { width: 240px; right: 10px; bottom: 10px; }
+            .floating-qrcode { width: 100px; height: 100px; left: 10px; bottom: 10px; }
+        }
+        @media (max-width: 768px) {
+            .header h1 { font-size: 1.4rem; }
+            .map-3d-container { height: 380px; }
+            .marker { width: 60px; }
+            .marker-pin { width: 32px; height: 32px; }
+            .marker-pin span { font-size: 10px; }
+            .marker-name { font-size: 9px; margin-top: 5px; }
+            .floating-nav { width: 220px; max-height: 190px; }
+            .info-popup { padding: 20px 15px; width: 95%; }
+            .map-tip { font-size: 0.8rem; }
+            .reset-btn {
+                padding: 10px 24px;
+                font-size: 14px;
+                min-width: 120px;
+            }
+        }
+        @media (max-width: 380px) {
+            .map-3d-container { height: 320px; }
+            .floating-qrcode { width: 80px; height: 80px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>上海震旦职业学院</h1>
+        <p>3D校园导航地图 · Shanghai Aurora College</p>
+    </div>
+
+    <div class="container">
+        <div class="map-3d-container">
+            <div class="map-3d" id="map3d">
+                <div class="map-base">
+                    <img src="https://picsum.photos/id/1031/1200/800" 
+                         data-original="https://p3-flow-imagex-sign.byteimg.com/tos-cn-i-a9rns2rl98/7285c1a0368d4bc4a638d8b3276752d7.jpg~tplv-a9rns2rl98-24:720:720.jpeg?lk3s=8e244e95&rcl=20260421180324F898A9346A6E250C2DE3&rrcfp=d52e923b&x-expires=1777370604&x-signature=7UbNh6AtZUfJskxuruFAl0fApEE%3D"
+                         alt="上海震旦职业学院校园地图" class="map-image" 
+                         onload="this.src=this.dataset.original">
+                </div>
+            </div>
+        </div>
+        <p class="map-tip">可拖动不同视角查看</p>
+        <button class="reset-btn" onclick="resetView()">一键归位</button>
+    </div>
+
+    <div class="floating-nav" id="floatingNav">
+        <h2>🏫 建筑导航</h2>
+        <div id="buildingList"></div>
+    </div>
+
+    <div class="floating-qrcode" id="floatingQrcode">
+        <img src="https://picsum.photos/id/306/120/120" 
+             data-original="https://p11-flow-imagex-sign.byteimg.com/tos-cn-i-a9rns2rl98/b60a0a19cf384c129f63b1f7e78297fb.png~tplv-a9rns2rl98-24:720:720.jpeg?lk3s=8e244e95&rcl=20260421180324F898A9346A6E250C2DE3&rrcfp=d52e923b&x-expires=1777370604&x-signature=%2FInZXxA1p3I435At3Uw%2BzbLqD%2Bs%3D"
+             alt="二维码" 
+             onload="this.src=this.dataset.original">
+    </div>
+
+    <div class="overlay" id="overlay"></div>
+    <div class="info-popup" id="infoPopup">
+        <button class="close-btn" onclick="closePopup()">×</button>
+        <h3 id="popupTitle"></h3>
+        <p id="popupContent"></p>
+    </div>
+
+    <script>
+        const buildings = [
+            { code: 'A', name: '震旦楼', nameEn: 'Aurora Building', x: 64, y: 38, desc: '学校标志性主楼，行政与教学核心区域' },
+            { code: 'B', name: '北斗实训楼', nameEn: 'Beidou Training Building', x: 57, y: 36, desc: '专业实训基地，配备先进教学设备' },
+            { code: 'C', name: '东方体艺楼', nameEn: 'Oriental Sports and Art Building', x: 81, y: 42, desc: '室内体育场馆与艺术教学空间' },
+            { code: 'D', name: '文英综合楼', nameEn: 'Wenying Complex Building', x: 59, y: 29, desc: '1-2楼为食堂，3楼为大礼堂' },
+            { code: 'E', name: '裙楼', nameEn: 'Podium Building', x: 63, y: 29, desc: '教学附属建筑，提供多样化教学空间' },
+            { code: 'F', name: '操场', nameEn: 'Sports Field', x: 77, y: 30, desc: '标准塑胶跑道与足球场，举办各类体育活动' },
+            { code: 'G', name: '建筑实训楼', nameEn: 'Architect Training Building', x: 55, y: 26, desc: '建筑类专业实训教学场所' },
+            { code: 'H', name: '建筑材料实验楼', nameEn: 'Architectural Materials Laboratory', x: 60, y: 24, desc: '材料科学实验教学基地' },
+            { code: 'I', name: '图书馆', nameEn: 'Library', x: 41, y: 36, desc: '藏书丰富，提供自习与阅读空间' },
+            { code: 'J', name: '综合楼', nameEn: 'Comprehensive Building', x: 34, y: 41, desc: '多功能教学与办公综合楼' },
+            { code: 'K', name: '肥猫商业街', nameEn: 'Fat Cat Commercial Street', x: 59, y: 31, desc: '校园内的商业服务街区' },
+            { code: 'L', name: '连廊', nameEn: 'Covered Corridor', x: 37, y: 39, desc: '连接各建筑的风雨连廊，方便通行' },
+            { code: 'M', name: '室内体育馆', nameEn: 'Indoor Stadium', x: 87, y: 45, desc: '室内运动设施，满足各类体育锻炼需求' },
+            { code: 'N', name: '活动广场', nameEn: 'Activity Square', x: 47, y: 37, desc: '校园活动与集会的公共空间' },
+            { code: 'O', name: '地下停车库', nameEn: 'Underground Parking', x: 84, y: 38, desc: '校园地下停车区域' },
+            { code: 'P', name: '1号宿舍楼', nameEn: 'Dormitory No.1', x: 67, y: 28, desc: '学生住宿区域' },
+            { code: 'Q', name: '2号宿舍楼', nameEn: 'Dormitory No.2', x: 64, y: 25, desc: '学生住宿区域' },
+            { code: 'R', name: '3号宿舍楼', nameEn: 'Dormitory No.3', x: 69, y: 22, desc: '学生住宿区域' },
+            { code: 'S', name: '4号宿舍楼', nameEn: 'Dormitory No.4', x: 29, y: 27, desc: '学生住宿区域' },
+            { code: 'T', name: '5号宿舍楼', nameEn: 'Dormitory No.5', x: 34, y: 21, desc: '学生住宿区域' },
+            { code: 'U', name: '6号宿舍楼', nameEn: 'Dormitory No.6', x: 44, y: 24, desc: '学生住宿区域' },
+            { code: 'V', name: '7号宿舍楼', nameEn: 'Dormitory No.7', x: 47, y: 19, desc: '学生住宿区域' },
+            { code: 'W', name: '8号宿舍楼', nameEn: 'Dormitory No.8', x: 14, y: 41, desc: '学生住宿区域' },
+            { code: 'X', name: '9号宿舍楼', nameEn: 'Dormitory No.9', x: 19, y: 31, desc: '学生住宿区域' }
+        ];
+
+        // 全局状态
+        let isDragging = false;
+        let startX, startY, rotateX = 10, rotateY = -5;
+        const map3d = document.getElementById('map3d');
+        const minRotateX = -30, maxRotateX = 45;
+        const minRotateY = -60, maxRotateY = 60;
+        
+        const state = {
+            isDraggingMarker: false,
+            isDraggingNav: false,
+            isResizingNav: false,
+            isDraggingQrcode: false
+        };
+
+        let longPressTimer = null;
+        const LONG_PRESS_DELAY = 600;
+
+        // 一键归位
+        function resetView() {
+            rotateX = 10; rotateY = -5;
+            map3d.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateZ(0)`;
+        }
+
+        // 颜色分类
+        function getColorClass(code) {
+            if (code >= 'A' && code <= 'J') return 'red';
+            if (code >= 'K' && code <= 'O') return 'green';
+            if (code >= 'P' && code <= 'X') return 'yellow';
+            return 'red';
+        }
+
+        // 初始化
+        function initMap() {
+            const list = document.getElementById('buildingList');
+            buildings.forEach(b => {
+                const color = getColorClass(b.code);
+                const marker = document.createElement('div');
+                marker.className = 'marker';
+                marker.style.left = `${b.x}%`;
+                marker.style.top = `${b.y}%`;
+                marker.innerHTML = `<div class="marker-pin ${color}"><span>${b.code}</span></div><div class="marker-name">${b.name}</div>`;
+                
+                enableMarkerInteraction(marker, b);
+                map3d.appendChild(marker);
+                
+                const item = document.createElement('div');
+                item.className = 'building-item';
+                item.innerHTML = `<span class="code ${color}">${b.code}</span>${b.name}`;
+                item.onclick = () => showInfo(b);
+                list.appendChild(item);
+            });
+        }
+
+        // 标记点：双端短按弹窗+长按拖动
+        function enableMarkerInteraction(marker, building) {
+            let ox, oy;
+
+            const startLongPress = (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                longPressTimer = setTimeout(() => {
+                    state.isDraggingMarker = true;
+                    const clientX = e.clientX || e.touches[0].clientX;
+                    const clientY = e.clientY || e.touches[0].clientY;
+                    const r = marker.getBoundingClientRect();
+                    ox = clientX - r.left;
+                    oy = clientY - r.top;
+                }, LONG_PRESS_DELAY);
+            };
+
+            const clearLongPress = () => {
+                if (longPressTimer) {
+                    clearTimeout(longPressTimer);
+                    longPressTimer = null;
+                }
+            };
+
+            const moveMarker = (e) => {
+                if (!state.isDraggingMarker) return;
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+                const mr = document.querySelector('.map-3d-container').getBoundingClientRect();
+                let px = ((clientX - ox - mr.left) / mr.width) * 100;
+                let py = ((clientY - oy - mr.top) / mr.height) * 100;
+                marker.style.left = `${Math.max(0, Math.min(100, px))}%`;
+                marker.style.top = `${Math.max(0, Math.min(100, py))}%`;
+            };
+
+            const stopDrag = (e) => {
+                clearLongPress();
+                if (!state.isDraggingMarker && e.type !== 'mousemove' && e.type !== 'touchmove') {
+                    showInfo(building);
+                }
+                state.isDraggingMarker = false;
+            };
+
+            // 双端事件
+            marker.addEventListener('mousedown', startLongPress);
+            marker.addEventListener('touchstart', startLongPress);
+            marker.addEventListener('mousemove', moveMarker);
+            marker.addEventListener('touchmove', moveMarker, { passive: false });
+            marker.addEventListener('mouseup', stopDrag);
+            marker.addEventListener('touchend', stopDrag);
+            marker.addEventListener('mouseleave', clearLongPress);
+            marker.addEventListener('touchcancel', clearLongPress);
+        }
+
+        // 导航栏拖拽 + 缩放
+        function enableNavDrag() {
+            const el = document.getElementById('floatingNav');
+            let offsetX, offsetY;
+
+            const startDrag = (e) => {
+                if (state.isResizingNav) return;
+                state.isDraggingNav = true;
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+                const rect = el.getBoundingClientRect();
+                offsetX = clientX - rect.left;
+                offsetY = clientY - rect.top;
+            };
+
+            const moveDrag = (e) => {
+                if (!state.isDraggingNav || state.isResizingNav) return;
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+                el.style.left = `${clientX - offsetX}px`;
+                el.style.top = `${clientY - offsetY}px`;
+                el.style.right = 'auto';
+                el.style.bottom = 'auto';
+            };
+
+            const stopDrag = () => { state.isDraggingNav = false; };
+
+            el.addEventListener('mousedown', startDrag);
+            el.addEventListener('touchstart', startDrag, { passive: false });
+            document.addEventListener('mousemove', moveDrag);
+            document.addEventListener('touchmove', moveDrag, { passive: false });
+            document.addEventListener('mouseup', stopDrag);
+            document.addEventListener('touchend', stopDrag);
+        }
+
+        function enableNavResize() {
+            const el = document.getElementById('floatingNav');
+            let startW, startH, edge = '';
+            const threshold = 12;
+
+            const getEdge = (e) => {
+                const rect = el.getBoundingClientRect();
+                const x = e.clientX || e.touches[0].clientX;
+                const y = e.clientY || e.touches[0].clientY;
+                if (x > rect.right - threshold) return 'r';
+                if (y > rect.bottom - threshold) return 'b';
+                return '';
+            };
+
+            const startResize = (e) => {
+                edge = getEdge(e);
+                if (!edge) return;
+                state.isResizingNav = true;
+                startX = e.clientX || e.touches[0].clientX;
+                startY = e.clientY || e.touches[0].clientY;
+                startW = el.offsetWidth;
+                startH = el.offsetHeight;
+            };
+
+            const moveResize = (e) => {
+                if (!state.isResizingNav) return;
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+                const dx = clientX - startX;
+                const dy = clientY - startY;
+                if (edge === 'r') el.style.width = `${startW + dx}px`;
+                if (edge === 'b') el.style.height = `${startH + dy}px`;
+            };
+
+            const stopResize = () => { state.isResizingNav = false; };
+
+            el.addEventListener('mousedown', startResize);
+            el.addEventListener('touchstart', startResize, { passive: false });
+            document.addEventListener('mousemove', moveResize);
+            document.addEventListener('touchmove', moveResize, { passive: false });
+            document.addEventListener('mouseup', stopResize);
+            document.addEventListener('touchend', stopResize);
+        }
+
+        // 二维码拖拽
+        function enableQrcodeDrag() {
+            const q = document.getElementById('floatingQrcode');
+            let ox, oy;
+
+            const start = (e) => {
+                state.isDraggingQrcode = true;
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+                const r = q.getBoundingClientRect();
+                ox = clientX - r.left;
+                oy = clientY - r.top;
+            };
+
+            const move = (e) => {
+                if (!state.isDraggingQrcode) return;
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+                q.style.left = `${clientX - ox}px`;
+                q.style.top = `${clientY - oy}px`;
+                q.style.right = 'auto';
+                q.style.bottom = 'auto';
+            };
+
+            const stop = () => { state.isDraggingQrcode = false; };
+
+            q.addEventListener('mousedown', start);
+            q.addEventListener('touchstart', start, { passive: false });
+            document.addEventListener('mousemove', move);
+            document.addEventListener('touchmove', move, { passive: false });
+            document.addEventListener('mouseup', stop);
+            document.addEventListener('touchend', stop);
+        }
+
+        // 弹窗
+        function showInfo(b) {
+            document.getElementById('popupTitle').textContent = `${b.name} (${b.code})`;
+            document.getElementById('popupContent').innerHTML = `<strong>${b.nameEn}</strong><br><br>${b.desc}`;
+            document.getElementById('infoPopup').classList.add('active');
+            document.getElementById('overlay').classList.add('active');
+        }
+        function closePopup() {
+            document.getElementById('infoPopup').classList.remove('active');
+            document.getElementById('overlay').classList.remove('active');
+        }
+
+        // 3D地图旋转（双端兼容）
+        const startRotate = (e) => {
+            if (e.target.closest('.marker') || state.isDraggingMarker || state.isDraggingNav || state.isResizingNav || state.isDraggingQrcode) return;
+            isDragging = true;
+            startX = e.clientX || e.touches[0].clientX;
+            startY = e.clientY || e.touches[0].clientY;
+        };
+
+        const moveRotate = (e) => {
+            if (!isDragging) return;
+            const clientX = e.clientX || e.touches[0].clientX;
+            const clientY = e.clientY || e.touches[0].clientY;
+            const dx = clientX - startX;
+            const dy = clientY - startY;
+            rotateY = Math.max(minRotateY, Math.min(maxRotateY, rotateY + dx * 0.15));
+            rotateX = Math.max(minRotateX, Math.min(maxRotateX, rotateX - dy * 0.15));
+            map3d.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
+            startX = clientX;
+            startY = clientY;
+        };
+
+        const stopRotate = () => {
+            isDragging = false;
+            state.isDraggingMarker = false;
+            state.isDraggingNav = false;
+            state.isResizingNav = false;
+            state.isDraggingQrcode = false;
+        };
+
+        map3d.addEventListener('mousedown', startRotate);
+        map3d.addEventListener('touchstart', startRotate, { passive: false });
+        document.addEventListener('mousemove', moveRotate);
+        document.addEventListener('touchmove', moveRotate, { passive: false });
+        document.addEventListener('mouseup', stopRotate);
+        document.addEventListener('touchend', stopRotate);
+
+        document.getElementById('overlay').onclick = closePopup;
+
+        // 启动
+        initMap();
+        enableNavDrag();
+        enableNavResize();
+        enableQrcodeDrag();
+    </script>
+</body>
+</html>
